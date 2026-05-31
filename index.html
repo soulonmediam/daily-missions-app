@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111827" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Daily Missions</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #111827, #1f2937);
+      color: #f9fafb;
+      min-height: 100vh;
+      padding: 18px;
+    }
+    .app { max-width: 520px; margin: 0 auto; }
+    .header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 30px; }
+    .date { color: #d1d5db; font-size: 14px; }
+    .card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 12px 35px rgba(0,0,0,0.25);
+      margin-bottom: 16px;
+      backdrop-filter: blur(8px);
+    }
+    .score {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+      text-align: center;
+    }
+    .score strong { display: block; font-size: 32px; }
+    .score span { color: #d1d5db; font-size: 13px; }
+    .mission {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .mission:last-child { border-bottom: none; }
+    .left { display: flex; align-items: center; gap: 12px; }
+    .emoji { font-size: 26px; width: 34px; text-align: center; }
+    .title { font-weight: 700; }
+    .points { color: #facc15; font-size: 14px; }
+    button {
+      border: 0; border-radius: 999px; padding: 10px 14px;
+      font-weight: 800; cursor: pointer;
+      background: #f9fafb; color: #111827;
+    }
+    button.done { background: #22c55e; color: white; }
+    button.secondary {
+      background: rgba(255,255,255,0.12); color: white;
+      border: 1px solid rgba(255,255,255,0.15);
+      width: 100%; margin-top: 10px;
+    }
+    .history-row {
+      display: flex; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 10px 0; color: #e5e7eb;
+    }
+    .history-row:last-child { border-bottom: none; }
+    input {
+      width: 100%; padding: 12px; border-radius: 14px; border: 0;
+      margin: 6px 0; font-size: 15px;
+    }
+    .small { color: #d1d5db; font-size: 13px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="header">
+      <div>
+        <h1>Daily Missions</h1>
+        <div class="date" id="today"></div>
+      </div>
+      <div style="font-size:36px;">🏆</div>
+    </section>
+
+    <section class="card score">
+      <div>
+        <strong id="score">0</strong>
+        <span>points today</span>
+      </div>
+      <div>
+        <strong id="percent">0%</strong>
+        <span>completed</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Today's tasks</h2>
+      <div id="missions"></div>
+      <button class="secondary" onclick="resetToday()">Reset today</button>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Add custom mission</h2>
+      <input id="customTitle" placeholder="Mission name, e.g. Read Qur'an" />
+      <input id="customPoints" type="number" placeholder="Points, e.g. 15" />
+      <button onclick="addMission()">Add mission</button>
+      <p class="small">Your missions and scores stay saved on this phone.</p>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Daily score history</h2>
+      <div id="history"></div>
+    </section>
+  </main>
+
+  <script>
+    const defaultMissions = [
+      { id: "make-bed", title: "Make bed", points: 10, emoji: "🛏️" },
+      { id: "shower", title: "Shower", points: 10, emoji: "🚿" },
+      { id: "pray", title: "Pray", points: 20, emoji: "🕌" },
+      { id: "wash-dishes", title: "Wash dishes", points: 15, emoji: "🍽️" },
+      { id: "prepare-food", title: "Prepare eating", points: 15, emoji: "🍲" },
+      { id: "learn-15", title: "Learn something for 15 minutes", points: 25, emoji: "📚" }
+    ];
+
+    const dateKey = new Date().toISOString().slice(0, 10);
+    document.getElementById("today").textContent = new Date().toLocaleDateString(undefined, {
+      weekday: "long", year: "numeric", month: "long", day: "numeric"
+    });
+
+    function getMissions() {
+      return JSON.parse(localStorage.getItem("missions") || JSON.stringify(defaultMissions));
+    }
+
+    function setMissions(missions) {
+      localStorage.setItem("missions", JSON.stringify(missions));
+    }
+
+    function getDone() {
+      const all = JSON.parse(localStorage.getItem("done") || "{}");
+      return all[dateKey] || {};
+    }
+
+    function setDone(done) {
+      const all = JSON.parse(localStorage.getItem("done") || "{}");
+      all[dateKey] = done;
+      localStorage.setItem("done", JSON.stringify(all));
+      saveHistory();
+    }
+
+    function saveHistory() {
+      const missions = getMissions();
+      const done = getDone();
+      const score = missions.filter(m => done[m.id]).reduce((sum, m) => sum + Number(m.points), 0);
+      const total = missions.reduce((sum, m) => sum + Number(m.points), 0);
+      const history = JSON.parse(localStorage.getItem("history") || "{}");
+      history[dateKey] = { score, total };
+      localStorage.setItem("history", JSON.stringify(history));
+    }
+
+    function render() {
+      const missions = getMissions();
+      const done = getDone();
+      const list = document.getElementById("missions");
+      list.innerHTML = "";
+
+      missions.forEach(m => {
+        const row = document.createElement("div");
+        row.className = "mission";
+        row.innerHTML = `
+          <div class="left">
+            <div class="emoji">${m.emoji || "⭐"}</div>
+            <div>
+              <div class="title">${m.title}</div>
+              <div class="points">+${m.points} pts</div>
+            </div>
+          </div>
+          <button class="${done[m.id] ? "done" : ""}" onclick="toggleMission('${m.id}')">
+            ${done[m.id] ? "Done" : "Do it"}
+          </button>
+        `;
+        list.appendChild(row);
+      });
+
+      const score = missions.filter(m => done[m.id]).reduce((sum, m) => sum + Number(m.points), 0);
+      const total = missions.reduce((sum, m) => sum + Number(m.points), 0);
+      const completed = missions.length ? Math.round((Object.keys(done).filter(id => done[id]).length / missions.length) * 100) : 0;
+
+      document.getElementById("score").textContent = score;
+      document.getElementById("percent").textContent = completed + "%";
+      saveHistory();
+      renderHistory();
+    }
+
+    function toggleMission(id) {
+      const done = getDone();
+      done[id] = !done[id];
+      setDone(done);
+      render();
+    }
+
+    function resetToday() {
+      const all = JSON.parse(localStorage.getItem("done") || "{}");
+      all[dateKey] = {};
+      localStorage.setItem("done", JSON.stringify(all));
+      render();
+    }
+
+    function addMission() {
+      const title = document.getElementById("customTitle").value.trim();
+      const points = Number(document.getElementById("customPoints").value || 10);
+      if (!title) return alert("Write a mission name first.");
+      const missions = getMissions();
+      missions.push({
+        id: title.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now(),
+        title,
+        points,
+        emoji: "⭐"
+      });
+      setMissions(missions);
+      document.getElementById("customTitle").value = "";
+      document.getElementById("customPoints").value = "";
+      render();
+    }
+
+    function renderHistory() {
+      const history = JSON.parse(localStorage.getItem("history") || "{}");
+      const box = document.getElementById("history");
+      const days = Object.keys(history).sort().reverse().slice(0, 14);
+      if (!days.length) {
+        box.innerHTML = '<p class="small">No history yet.</p>';
+        return;
+      }
+      box.innerHTML = days.map(day => {
+        const h = history[day];
+        return `<div class="history-row"><span>${day}</span><strong>${h.score}/${h.total}</strong></div>`;
+      }).join("");
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js");
+    }
+
+    render();
+  </script>
+</body>
+</html>
